@@ -134,6 +134,20 @@
     return entry.unit.startsWith('Puan')?'100 bp = +1 puan':'100 bp = +%1';
   }
 
+  // The 100 bp = +%1 / +1 puan scale is explained once under the results heading; cards only show other scales.
+  function unusualScale(entry) {
+    const hint=scaleHint(entry);
+    return hint==='100 bp = +%1'||hint==='100 bp = +1 puan'?'':hint;
+  }
+
+  // The sidebar and results heading already name the category; a card names it only in the mixed list,
+  // or its force group inside Kuvvetler.
+  function cardLabel(entry,c) {
+    const group=groupFor(entry);
+    if(state.category==='all') return `<span class="card-icon">${svg(c.id)}</span>${esc(group?`${c.name} · ${group.name}`:c.name)}`;
+    return group&&state.group==='all'?esc(group.name):'';
+  }
+
   function defaultValue(entry) {
     if(entry.id==='night_attack') return 1000;
     if(entry.scope==='state') return entry.lowerIsBetter?-20:20;
@@ -310,7 +324,7 @@
       const canBundle = entry.status==='active' && entry.scope!=='state';
       const showDoctrineBadge = Boolean(entry.doctrineGroup);
       const changeLabel = entry.change ? `<span class="card-change">${esc(entry.change.label)}</span>` : '';
-      return `<article class="modifier-card ${inBundle?'in-bundle':''}" data-scope="${entry.scope}" data-status="${entry.status}" style="--category-color:${c.color}"><div class="card-top"><span class="card-category"><span class="card-icon">${svg(c.id)}</span>${sourceLabel(entry)} · ${esc(groupFor(entry)?.name || c.name)}</span><span class="badge ${entry.status==='active'?'':'badge-'+entry.status}">${entry.status==='active'?esc(entry.unit):statusNames[entry.status]}</span></div><button class="card-open" data-entry="${idFor(entry)}" aria-label="${esc(entry.name)} (${sourceLabel(entry)}) ayrıntısını aç"><h3>${esc(entry.name)}</h3><p class="card-description">${esc(entry.description)}</p></button>${changeLabel}<div class="card-key-row"><code class="card-key">${esc(entry.id)}</code>${canBundle?`<button type="button" class="key-bundle-button ${inBundle?'added':''}" data-bundle-key="${entry.id}" title="${inBundle?'Paketten çıkar':'Çoklu JSON paketine ekle'}">${inBundle?'✓ Pakette':'+ Paket'}</button>`:''}<button class="key-copy-button" data-copy-key="${entry.id}" aria-label="${entry.id} (${sourceLabel(entry)}) anahtarını kopyala" title="Anahtarı kopyala">${svg('copy')}</button></div><div class="card-bottom"><span class="scale-hint">${entry.status==='active'?scaleHint(entry):entry.status==='inactive'?'Mekanik bağlantısı yok':'Kıtlık gösterim anahtarı'}</span><button class="card-details" data-entry="${idFor(entry)}" aria-label="${esc(entry.name)} (${sourceLabel(entry)}) değer örneğini aç">${showDoctrineBadge?'<span class="bookmark-mark doctrine-mark">Doktrin uyumlu</span>':''}${entry.bookmark1939?'<span class="bookmark-mark">1939 tesiri</span>':''}<span aria-hidden="true">↗</span></button></div></article>`;
+      return `<article class="modifier-card ${inBundle?'in-bundle':''}" data-scope="${entry.scope}" data-status="${entry.status}" style="--category-color:${c.color}"><div class="card-top"><span class="card-category">${cardLabel(entry,c)}</span><span class="badge ${entry.status==='active'?'':'badge-'+entry.status}">${entry.status==='active'?esc(entry.unit):statusNames[entry.status]}</span></div><button class="card-open" data-entry="${idFor(entry)}" aria-label="${esc(entry.name)} (${sourceLabel(entry)}) ayrıntısını aç"><h3>${esc(entry.name)}</h3><p class="card-description">${esc(entry.description)}</p></button>${changeLabel}<div class="card-key-row"><code class="card-key">${esc(entry.id)}</code>${canBundle?`<button type="button" class="key-bundle-button ${inBundle?'added':''}" data-bundle-key="${entry.id}" title="${inBundle?'Paketten çıkar':'Çoklu JSON paketine ekle'}">${inBundle?'✓ Pakette':'+ Paket'}</button>`:''}<button class="key-copy-button" data-copy-key="${entry.id}" aria-label="${entry.id} (${sourceLabel(entry)}) anahtarını kopyala" title="Anahtarı kopyala">${svg('copy')}</button></div><div class="card-bottom"><span class="scale-hint">${entry.status==='active'?unusualScale(entry):entry.status==='inactive'?'Mekanik bağlantısı yok':'Kıtlık gösterim anahtarı'}</span><button class="card-details" data-entry="${idFor(entry)}" aria-label="${esc(entry.name)} (${sourceLabel(entry)}) değer örneğini aç">${showDoctrineBadge?'<span class="bookmark-mark doctrine-mark">Doktrin uyumlu</span>':''}${entry.bookmark1939?'<span class="bookmark-mark">1939 tesiri</span>':''}<span aria-hidden="true">↗</span></button></div></article>`;
     }).join('');
     $('#resultCount').textContent = `${filtered.length} etki`;
     $('#emptyState').hidden = filtered.length>0;
@@ -319,7 +333,7 @@
       $('#resourceSearchLink').href = query ? 'kaynaklar.html?'+new URLSearchParams({q:query}) : 'kaynaklar.html';
     }
     $('#currentCategory').textContent = category.name;
-    $('#categoryDescription').textContent=categoryDescriptions[category.id];
+    $('#categoryDescription').textContent=categoryDescriptions[category.id]+(regional?'':' Ölçek: 100 bp = +%1 (oran) ya da +1 puan.');
     const otherStatuses=entries.filter(entry=>matches(entry,{status:'all'})).length;
     $('#emptyAllStatuses').hidden=filtered.length>0||otherStatuses===0||state.status==='all';
     $('#emptyHint').textContent=otherStatuses>0&&filtered.length===0?`Bu filtrelerde başka çalışma durumlarında ${otherStatuses} anahtar var.`:'Aramanı kısaltabilir, başka bir ölçek seçebilir veya filtreleri temizleyebilirsin.';
