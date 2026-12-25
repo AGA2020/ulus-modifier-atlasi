@@ -9,6 +9,8 @@ window.RegionMap = (() => {
   const view = { scale: 1, x: 0, y: 0 };
   let focusCountry = '', hoverIndex = 0, selectedIndex = 0, hoverProvince = 0, selectedProvince = 0;
   let provIds = null, provinceInfo = null, provincePromise = null;
+  // Province view: only province and country borders are drawn; hover and click work on provinces anywhere, no region first.
+  let provinceMode = false;
   const highlightCache = new Map();
   let frame = 0;
 
@@ -55,6 +57,9 @@ window.RegionMap = (() => {
       fill[c] = shown;
       line[c] = mix(shown, border, 0.45);
     }
+    // Province view: neighbours of one country differ slightly in tone, so a province reads as an area and not only as lines.
+    const cells = provinceMode && provIds ? provIds : null, TONES = 5;
+    const toned = cells && fill.map(c => Array.from({ length: TONES }, (_, t) => mix(c, border, t * 0.05)));
     const image = baseCtx.createImageData(width, height);
     const out = image.data;
     for (let y = 0, p = 0; y < height; y++) {
@@ -65,7 +70,11 @@ window.RegionMap = (() => {
         else {
           const owner = ownerOf[id];
           const right = x + 1 < width ? ids[p + 1] : id, down = y + 1 < height ? ids[p + width] : id;
-          if (right === id && down === id) color = fill[owner];
+          if (cells && right && down && ownerOf[right] === owner && ownerOf[down] === owner) {
+            const pid = cells[p];
+            color = (x + 1 < width && cells[p + 1] !== pid) || (y + 1 < height && cells[p + width] !== pid) ? line[owner] : toned[owner][(pid * 7 + (pid >> 3)) % TONES];
+          }
+          else if (right === id && down === id) color = fill[owner];
           else if (!right || !down) color = coast;
           else if (ownerOf[right] !== owner || ownerOf[down] !== owner) color = border;
           else color = line[owner];
@@ -133,7 +142,7 @@ window.RegionMap = (() => {
   function provinceLayer(pid, kind) {
     const key = 'p' + pid + kind;
     if (highlightCache.has(key)) return highlightCache.get(key);
-    const state = selectedIndex ? data.states[selectedIndex - 1] : null;
+    const state = data.states[(provinceInfo?.provinces[pid]?.[0] || selectedIndex) - 1];
     if (!state || !state.box || !provIds) return null;
     const [sx0, sy0, sx1, sy1] = state.box;
     let x0 = sx1, y0 = sy1, x1 = sx0, y1 = sy0;
@@ -150,6 +159,7 @@ window.RegionMap = (() => {
     else paintMark(image, w, h, inside, inner, inner, 110);
     layerCtx.putImageData(image, 0, 0);
     const entry = { layer, x0, y0 };
+    if (highlightCache.size > 256) highlightCache.clear();
     highlightCache.set(key, entry);
     return entry;
   }
@@ -161,7 +171,8 @@ window.RegionMap = (() => {
         loadRaster(options.provinceImage),
       ]).then(([info, raster]) => {
         provIds = raster.grid; provinceInfo = info;
-        highlightCache.clear(); draw();
+        highlightCache.clear();
+        if (provinceMode) paintBase(); else draw();
         return info;
       }).catch(error => { provincePromise = null; throw error; });
     return provincePromise;
@@ -183,7 +194,10 @@ window.RegionMap = (() => {
       ctx.drawImage(base, -view.x * view.scale, -view.y * view.scale, width * view.scale, height * view.scale);
       ctx.imageSmoothingEnabled = false;
       const put = h => { if (h) ctx.drawImage(h.layer, (h.x0 - view.x) * view.scale, (h.y0 - view.y) * view.scale, h.layer.width * view.scale, h.layer.height * view.scale); };
-      for (const [index, kind] of [[selectedIndex, 'select'], [hoverIndex !== selectedIndex ? hoverIndex : 0, 'hover']])
+      // In the province view a region is outlined only when the list points at it, not when a province is picked or hovered.
+      const regionSelect = provinceMode && selectedProvince ? 0 : selectedIndex;
+      const regionHover = hoverIndex === selectedIndex || (provinceMode && hoverProvince) ? 0 : hoverIndex;
+      for (const [index, kind] of [[regionSelect, 'select'], [regionHover, 'hover']])
         if (index) put(highlight(index, kind));
       if (selectedProvince) put(provinceLayer(selectedProvince, 'select'));
       if (hoverProvince && hoverProvince !== selectedProvince) put(provinceLayer(hoverProvince, 'hover'));
@@ -242,7 +256,8 @@ window.RegionMap = (() => {
   function stateAt(clientX, clientY) { const p = pixelAt(clientX, clientY); return p < 0 ? 0 : ids[p]; }
   function provinceAt(clientX, clientY) {
     const p = pixelAt(clientX, clientY);
-    return p < 0 || !provIds || !selectedIndex || ids[p] !== selectedIndex ? 0 : provIds[p];
+    if (p < 0 || !provIds || !ids[p]) return 0;
+    return provinceMode || ids[p] === selectedIndex ? provIds[p] : 0;
   }
 
   function showTip(index, clientX, clientY, pid = 0) {
@@ -371,6 +386,15 @@ window.RegionMap = (() => {
     stateProvinces(index) { return provinceInfo ? provinceInfo.states[index - 1] : null; },
     terrain(i) { return provinceInfo ? provinceInfo.terrains[i] : ''; },
     selectProvince(pid) { selectedProvince = pid; draw(); },
+    // Resolves once the province raster is there (first use downloads it); rejects and stays off if it cannot be loaded.
+    async setProvinceMode(on) {
+      provinceMode = on;
+      if (on && !provIds) {
+        try { await loadProvinces(); } catch (error) { provinceMode = false; throw error; }
+        return;
+      }
+      setHover(0); paintBase();
+    },
     setCountry(tag, fit) { focusCountry = tag; paintBase(); if (fit) fitDefault(); },
     setHover(index) { setHover(index); },
     select(index, fit) {

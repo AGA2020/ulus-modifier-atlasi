@@ -40,7 +40,7 @@
   const checkCount = data.states.filter(needsCheck).length;
   const splitCount = Object.values(changed).filter(c => !changeTags(c).length).length;
 
-  const view = { country: '', query: '', sort: 'name', dir: 1, limit: PAGE, selected: '', province: 0, changes: false };
+  const view = { country: '', query: '', sort: 'name', dir: 1, limit: PAGE, selected: '', province: 0, changes: false, provinces: false };
 
   function readUrl() {
     const params = new URLSearchParams(location.search);
@@ -55,6 +55,7 @@
     if (selected && !view.country) view.country = selected.owner;
     view.province = selected ? Number(params.get('province')) || 0 : 0;
     view.changes = Boolean(changes) && params.get('degisen') === '1';
+    view.provinces = params.get('gorunum') === 'province';
   }
 
   function writeUrl() {
@@ -66,6 +67,7 @@
     if (view.selected) params.set('bolge', view.selected);
     if (view.selected && view.province) params.set('province', view.province);
     if (view.changes) params.set('degisen', '1');
+    if (view.provinces) params.set('gorunum', 'province');
     const query = params.toString();
     history.replaceState(null, '', query ? `?${query}` : location.pathname);
   }
@@ -238,6 +240,32 @@
     document.querySelector('.search-row').after(bar);
     box.addEventListener('change', () => { view.changes = box.checked; view.limit = PAGE; render(); });
     removed.addEventListener('click', event => { const t = event.target.closest('[data-copy]'); if (t) copy(t.dataset.copy, `“${t.dataset.copy}”`); });
+  }
+
+  // "Yalnız province'ler" map switch, built here for the same reason as the changes bar.
+  function buildProvinceSwitch() {
+    if (!map) return;
+    const button = el('button', 'map-mode', "Yalnız province'ler");
+    button.type = 'button';
+    button.id = 'provinceMode';
+    button.title = 'Bölge sınırlarını gizle, province sınırlarını göster';
+    document.querySelector('.map-panel').append(button);
+    button.addEventListener('click', () => setProvinceMode(!view.provinces));
+  }
+
+  async function setProvinceMode(on) {
+    const button = $('provinceMode');
+    view.provinces = on;
+    button.setAttribute('aria-pressed', String(on));
+    button.disabled = true;
+    writeUrl();
+    try { await map.setProvinceMode(on); } catch {
+      view.provinces = false;
+      button.setAttribute('aria-pressed', 'false');
+      writeUrl();
+      toast('Province verisi yüklenemedi');
+    }
+    button.disabled = false;
   }
 
   // Map card block: what moved in this region since the previous release; province id lists copy as JSON.
@@ -429,6 +457,7 @@
       if (t) copy(t.dataset.copyList, `${stateName(view.selected)}: ${t.dataset.label.toLocaleLowerCase('tr')}`);
     });
     buildChangesBar();
+    buildProvinceSwitch();
 
     readUrl();
     select.value = view.country;
@@ -486,10 +515,11 @@
     });
     render();
     map?.init(data, {
-      src: 'regions-map.png?v=202612252049', provinceImage: 'regions-provinces.png?v=202612252049', provinceSrc: 'regions-provinces.json?v=202612252049',
+      src: 'regions-map.png?v=202612252105', provinceImage: 'regions-provinces.png?v=202612252105', provinceSrc: 'regions-provinces.json?v=202612252105',
       countryName, onSelect: pickFromMap, onProvince: pickProvince, onProvinceError: provinceError,
     });
     map?.setCountry(view.country, true);
+    if (map) setProvinceMode(view.provinces);
     if (view.selected) {
       const wantedProvince = view.province;
       selectState(stateById.get(view.selected));
