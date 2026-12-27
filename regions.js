@@ -515,7 +515,7 @@
     });
     render();
     map?.init(data, {
-      src: 'regions-map.png?v=202612252105', provinceImage: 'regions-provinces.png?v=202612252105', provinceSrc: 'regions-provinces.json?v=202612252105',
+      src: 'regions-map.png?v=202612270827', provinceImage: 'regions-provinces.png?v=202612270827', provinceSrc: 'regions-provinces.json?v=202612270827',
       countryName, onSelect: pickFromMap, onProvince: pickProvince, onProvinceError: provinceError,
     });
     map?.setCountry(view.country, true);
